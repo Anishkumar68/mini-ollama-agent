@@ -1,0 +1,38 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: genai-chatbot
+  annotations:
+    run.googleapis.com/launch-stage: GA
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "1"
+        autoscaling.knative.dev/maxScale: "10"
+        run.googleapis.com/execution-environment: gen2
+    spec:
+      timeoutSeconds: 3600
+      containerConcurrency: 40
+      containers:
+        - image: gcr.io/PROJECT_ID/genai-chatbot:latest
+          ports:
+            - name: h2c
+              containerPort: 8000
+          env:
+            - name: CHATBOT_ENV
+              value: "production"
+            - name: CHATBOT_AUTH_ENABLED
+              value: "true"
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 8000
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 8000
+          resources:
+            limits:
+              cpu: "2"
+              memory: 1Gi

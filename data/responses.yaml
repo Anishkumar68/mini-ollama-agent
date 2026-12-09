@@ -1,0 +1,4 @@
+welcome: "Hello! How can I help you today?"
+blocked: "I cannot process that request due to safety policy restrictions."
+rate_limited: "Rate limit reached. Please wait a moment and try again."
+fallback_error: "Something went wrong while generating a response. Please try again."

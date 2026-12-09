@@ -4,7 +4,7 @@ Provides an elegant, modern terminal interface inspired by Antigravity CLI, Code
 """
 
 import sys
-import time
+import re
 from typing import Any, Dict, List, Optional
 from rich.console import Console
 from rich.panel import Panel
@@ -12,9 +12,10 @@ from rich.table import Table
 from rich.text import Text
 from rich.markdown import Markdown
 from rich.rule import Rule
-from rich.syntax import Syntax
 
-console = Console(force_terminal=True if sys.stdout.isatty() else None)
+# FIX: Proper boolean for force_terminal
+console = Console(force_terminal=sys.stdout.isatty())
+
 
 class AgentUI:
     def __init__(self, debug: bool = False):
@@ -25,49 +26,41 @@ class AgentUI:
         sys.stdout.flush()
 
     def show_banner(self, model: str, workspace: str, notes_count: int, msg_count: int):
-        """Displays the startup header banner."""
-        table = Table.grid(padding=(0, 2))
-        table.add_column(style="bold cyan", justify="right")
-        table.add_column(style="white")
-        table.add_column(style="bold cyan", justify="right")
-        table.add_column(style="white")
-
-        table.add_row("⚡ Model:", f"[bold green]{model}[/bold green]", "📁 Workspace:", f"[dim]{workspace}[/dim]")
-        table.add_row("🧠 Memory:", f"[yellow]{notes_count} persistent notes[/yellow]", "💬 Context:", f"[blue]{msg_count} turns[/blue]")
-
-        panel = Panel(
-            table,
-            title="[bold cyan]⚡ MINI OLLAMA AGENT[/bold cyan]",
-            subtitle="[dim]Type [bold white]/help[/bold white] for slash commands • [bold white]exit[/bold white] to quit[/dim]",
-            border_style="cyan",
-            padding=(1, 2)
+        """Displays a compact startup header."""
+        self.console.print()
+        self.console.print(
+            f"[bold cyan]⚡ MINI OLLAMA AGENT[/bold cyan]  "
+            f"[dim]|[/dim]  Model: [bold green]{model}[/bold green]  "
+            f"[dim]|[/dim]  Workspace: [cyan]{workspace}[/cyan]"
         )
-        self.console.print()
-        self.console.print(panel)
-        self.console.print()
+        self.console.print(
+            f"[dim]Memory: {notes_count} notes  |  Context: {msg_count} turns  |  "
+            f"Type [bold]/help[/bold] for commands[/dim]"
+        )
+        self.console.print(Rule(style="cyan"))
         self.flush()
 
     def show_thinking(self, thought_text: str, elapsed_sec: Optional[float] = None):
-        """Displays a dedicated reasoning/thinking box showing what the AI is thinking."""
+        """Displays the agent's reasoning process."""
         if not thought_text.strip():
             return
 
-        time_badge = f" [dim][{elapsed_sec:.1f}s][/dim]" if elapsed_sec is not None else ""
-        title = f"[bold yellow]💭 What is the Agent thinking?[/bold yellow]{time_badge}"
+        time_badge = f" [dim]({elapsed_sec:.1f}s)[/dim]" if elapsed_sec is not None else ""
+        title = f"[bold yellow]💭 Thinking{time_badge}[/bold yellow]"
 
-        # Format thoughts with soft indent
+        # Clean and format thoughts
+        lines = [line.strip() for line in thought_text.strip().splitlines() if line.strip()]
         content = Text()
-        for line in thought_text.strip().splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            if line.startswith("-") or line.startswith("*") or line.startswith("•"):
+        
+        for line in lines:
+            # Check for list markers
+            if re.match(r'^[-*•]\s', line):
                 content.append(f"  {line}\n", style="italic yellow")
             else:
                 content.append(f"  • {line}\n", style="italic dim white")
 
         panel = Panel(
-            content,
+            content.rstrip(),
             title=title,
             border_style="yellow",
             padding=(0, 1),
@@ -76,44 +69,75 @@ class AgentUI:
         self.flush()
 
     def show_tool_call(self, tool_name: str, arguments: Dict[str, Any]):
-        """Displays an incoming tool action with styled parameters."""
-        args_str = ", ".join(f"[bold]{k}[/bold]=[dim]{repr(v)}[/dim]" for k, v in arguments.items())
+        """Displays an incoming tool action."""
+        # Format arguments compactly
+        args_parts = []
+        for k, v in arguments.items():
+            val_str = repr(v) if isinstance(v, str) else str(v)
+            if len(val_str) > 40:
+                val_str = val_str[:37] + "..."
+            args_parts.append(f"[bold]{k}[/bold]=[dim]{val_str}[/dim]")
+        
+        args_str = ", ".join(args_parts)
         if len(args_str) > 100:
             args_str = args_str[:97] + "..."
+
         self.console.print(
-            f" [bold cyan]⚙ Action:[/bold cyan] [bold yellow]{tool_name}[/bold yellow]({args_str})"
+            f"[bold cyan]⚙ Action:[/bold cyan] [bold yellow]{tool_name}[/bold yellow]({args_str})"
         )
         self.flush()
 
     def show_tool_result(self, tool_name: str, result: str, is_error: bool = False):
-        """Displays the result of a tool execution with status badges."""
+        """Displays the result of a tool execution."""
         if is_error:
-            self.console.print(f" [bold red]✖ Observation [[/bold red][yellow]{tool_name}[/yellow][bold red]]:[/bold red] {result}")
+            self.console.print(
+                f"[bold red]✖ Error [{tool_name}]:[/bold red] {result}"
+            )
             self.flush()
             return
 
+        # Create compact preview
         lines = result.strip().splitlines()
-        preview = lines[0] if lines else "Done"
-        if len(preview) > 80:
-            preview = preview[:77] + "..."
-        if len(lines) > 1:
-            preview += f" [dim](+{len(lines)-1} more lines)[/dim]"
+        if not lines:
+            preview = "[dim]Done[/dim]"
+        else:
+            first_line = lines[0]
+            if len(first_line) > 80:
+                first_line = first_line[:77] + "..."
+            
+            if len(lines) > 1:
+                preview = f"{first_line} [dim](+{len(lines)-1} lines)[/dim]"
+            else:
+                preview = first_line
 
         self.console.print(
-            f" [bold green]✔ Observation [[/bold green][yellow]{tool_name}[/yellow][bold green]]:[/bold green] [dim]{preview}[/dim]"
+            f"[bold green]✔ Result [{tool_name}]:[/bold green] [dim]{preview}[/dim]"
         )
 
-        if self.debug and len(lines) > 1:
-            self.console.print(Panel(result[:800], title=f"[dim]{tool_name} Raw Output[/dim]", border_style="dim"))
+        # Show full output in debug mode
+        if self.debug and len(result) > 100:
+            self.console.print(
+                Panel(result[:1000], title=f"[dim]{tool_name} Full Output[/dim]", border_style="dim")
+            )
+        
         self.flush()
 
     def show_assistant_message(self, content: str):
-        """Renders the assistant's final response formatted with Markdown."""
+        """Renders the assistant's final response with Markdown."""
+        if not content or not content.strip():
+            self.console.print("[dim](No response)[/dim]")
+            return
+
         self.console.print()
-        rule = Rule(title="[bold cyan]Agent[/bold cyan]", style="cyan", align="left")
-        self.console.print(rule)
-        md = Markdown(content)
-        self.console.print(md)
+        self.console.print(Rule(title="[bold cyan]Agent[/bold cyan]", style="cyan", align="left"))
+        
+        try:
+            md = Markdown(content)
+            self.console.print(md)
+        except Exception as e:
+            # Fallback to plain text if Markdown parsing fails
+            self.console.print(content)
+        
         self.console.print()
         self.flush()
 
@@ -133,73 +157,80 @@ class AgentUI:
         self.flush()
 
     def show_help(self):
-        """Displays help table with commands and usage."""
+        """Displays help table with commands."""
         table = Table(title="[bold cyan]Available Commands[/bold cyan]", border_style="cyan")
         table.add_column("Command", style="bold yellow")
         table.add_column("Description", style="white")
 
-        table.add_row("/help", "Show this help screen")
-        table.add_row("/clear", "Clear current conversation turns (keeps persistent memory)")
-        table.add_row("/compact", "Compress older messages into a summary context")
-        table.add_row("/history", "View conversation stats and recent message history")
-        table.add_row("/memory", "View all long-term persistent notes and facts")
-        table.add_row("/remember <key>: <note>", "Save a fact to long-term memory")
-        table.add_row("/forget <key>", "Delete a fact from persistent memory")
-        table.add_row("/save [name]", "Save current chat session to sessions/ folder")
-        table.add_row("/load [name]", "Load a saved chat session")
-        table.add_row("/sessions", "List all saved chat sessions")
-        table.add_row("/model [name]", "View or switch active Ollama model")
-        table.add_row("/workspace [path]", "View or change current workspace directory")
-        table.add_row("/tools", "List available agent tools and parameters")
-        table.add_row("/debug", "Toggle verbose debugging output")
-        table.add_row("exit / quit", "Save state and exit")
+        commands = [
+            ("/help", "Show this help screen"),
+            ("/clear", "Clear conversation history (keeps memory)"),
+            ("/compact", "Compress older messages into summary"),
+            ("/history", "View conversation turns"),
+            ("/memory", "View persistent memory notes"),
+            ("/remember <key>: <note>", "Save a fact to memory"),
+            ("/forget <key>", "Delete a memory note"),
+            ("/save [name]", "Save current session"),
+            ("/load <name>", "Load a saved session"),
+            ("/sessions", "List saved sessions"),
+            ("/model [name]", "View or switch model"),
+            ("/workspace [path]", "View or change workspace"),
+            ("/tools", "List available tools"),
+            ("/debug", "Toggle debug mode"),
+            ("exit / quit", "Save and exit"),
+        ]
+
+        for cmd, desc in commands:
+            table.add_row(cmd, desc)
 
         self.console.print()
         self.console.print(table)
         self.console.print()
 
     def show_history(self, messages: List[Dict[str, Any]]):
-        """Displays chat history turns."""
-        table = Table(title="[bold cyan]Conversation Turns[/bold cyan]", border_style="cyan")
+        """Displays chat history."""
+        table = Table(title="[bold cyan]Conversation History[/bold cyan]", border_style="cyan")
         table.add_column("#", style="dim", width=4)
         table.add_column("Role", style="bold yellow", width=12)
-        table.add_column("Preview / Calls", style="white")
+        table.add_column("Content", style="white")
 
         for idx, msg in enumerate(messages, 1):
             role = msg.get("role", "unknown")
+            
             if role == "system":
-                preview = "[dim]System Prompt & Directives[/dim]"
+                content = "[dim]System prompt[/dim]"
             elif role == "user":
-                content = str(msg.get("content", ""))
-                preview = content[:70] + "..." if len(content) > 70 else content
+                text = str(msg.get("content", ""))
+                content = text[:70] + "..." if len(text) > 70 else text
             elif role == "assistant":
                 calls = msg.get("tool_calls", [])
                 if calls:
                     fn_names = [c.get("function", {}).get("name", "tool") for c in calls]
-                    preview = f"[bold cyan]Tool Calls:[/bold cyan] {', '.join(fn_names)}"
+                    content = f"[cyan]Called: {', '.join(fn_names)}[/cyan]"
                 else:
-                    content = str(msg.get("content", ""))
-                    preview = content[:70] + "..." if len(content) > 70 else content
+                    text = str(msg.get("content", ""))
+                    content = text[:70] + "..." if len(text) > 70 else text
             elif role == "tool":
-                preview = f"[dim]Tool response: {msg.get('tool_name', 'tool')}[/dim]"
+                tool_name = msg.get('tool_name', 'tool')
+                content = f"[dim]Tool result: {tool_name}[/dim]"
             else:
-                preview = str(msg.get("content", ""))[:50]
+                content = str(msg.get("content", ""))[:50]
 
-            table.add_row(str(idx), role, preview)
+            table.add_row(str(idx), role, content)
 
         self.console.print()
         self.console.print(table)
         self.console.print()
 
     def show_memory(self, notes: Dict[str, str]):
-        """Displays persistent memory facts."""
+        """Displays persistent memory notes."""
         if not notes:
-            self.console.print("[yellow]No persistent memory notes found. Use /remember <key>: <note> to add one.[/yellow]")
+            self.console.print("[yellow]No memory notes. Use /remember <key>: <note> to add.[/yellow]")
             return
 
-        table = Table(title="[bold cyan]Persistent Memory Notes[/bold cyan]", border_style="cyan")
+        table = Table(title="[bold cyan]Persistent Memory[/bold cyan]", border_style="cyan")
         table.add_column("Key", style="bold yellow", width=20)
-        table.add_column("Fact / Note", style="white")
+        table.add_column("Value", style="white")
 
         for k, v in notes.items():
             table.add_row(k, v)
