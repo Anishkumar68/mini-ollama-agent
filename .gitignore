@@ -1,4 +1,48 @@
-.venv/
+# Python
 __pycache__/
-*.pyc
-.cache/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Environments
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+ENV/
+
+# Testing / Linters
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local runtime state & logs
+data/embeddings/
+data/*.db
+data/*.db-wal
+data/*.db-shm
+logs/conversations/*
+logs/metrics/*
+!logs/conversations/.gitkeep
+!logs/metrics/.gitkeep
+memory.json
+sessions/*.json

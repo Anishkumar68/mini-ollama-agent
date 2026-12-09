@@ -1,0 +1,108 @@
+app:
+  name: "GenAI Chatbot"
+  version: "0.2.0"
+  environment: "development" # development | staging | production
+  workspace: "."
+
+security:
+  auth_enabled: false # Set true in production; enforces JWT or X-API-Key
+  tenant_isolation: true
+  pii_redaction: true
+  prompt_injection_check: true
+  rate_limit_rpm: 60
+  daily_token_budget: 500000
+  daily_cost_budget_usd: 25.0
+
+llm:
+  default_provider: "ollama" # ollama | openai | anthropic | gemini | openai_compat
+  default_model: "llama3.2:latest"
+  fast_model: "llama3.2:latest" # Used for compaction, routing & summaries
+  reasoning_model: "llama3.2:latest" # Escalation model for complex multi-step tasks
+  temperature: 0.2
+  max_tokens: 1024
+  stream: true
+  timeout_sec: 60
+  fallback_chain: [] # e.g. ["openai:gpt-4o-mini", "anthropic:claude-3-5-sonnet-latest"]
+
+agent:
+  max_steps: 8
+  parallel_tool_calls: true
+  max_concurrent_tools: 4
+  normalize_small_model_args: true
+  tool_allowlist:
+    - "list_files"
+    - "read_file"
+    - "search_code"
+    - "write_file"
+    - "edit_file"
+    - "run_command"
+    - "web_fetch"
+    - "remember_fact"
+    - "recall_facts"
+    - "search_knowledge"
+  require_approval_for: [] # e.g. ["run_command", "write_file"] in strict mode
+
+storage:
+  # Production backends: postgres + redis + qdrant (or pgvector)
+  # Local dev profile can use sqlite/memory when infra isn't booted, or run `docker compose up -d`
+  memory_backend: "postgres" # postgres | sqlite
+  cache_backend: "redis"     # redis | memory
+  vector_backend: "qdrant"   # qdrant | pgvector
+  auto_fallback_local_in_dev: true # In development only, gracefully fall back if Postgres/Redis unavailable
+
+memory:
+  max_history_turns: 12
+  max_context_tokens: 6000
+  auto_compact: true
+  compact_keep_last: 4
+  retention_days: 90
+
+rag:
+  enabled: false
+  collection_name: "chatbot_knowledge"
+  embedding_provider: "ollama" # ollama | openai | tei | fastembed
+  embedding_model: "nomic-embed-text"
+  embedding_dim: 768
+  chunk_size_chars: 1200
+  chunk_overlap_chars: 180
+  hybrid_search: true # Uses Qdrant dense+sparse or Postgres pgvector+tsvector (no in-memory BM25)
+  top_k: 5
+
+mcp:
+  enabled: true
+  default_timeout_sec: 15
+  max_payload_bytes: 262144
+  max_concurrent_calls: 4
+  servers: {}
+  # Example:
+  #   filesystem:
+  #     transport: "stdio"
+  #     command: "npx"
+  #     args: ["-y", "@modelcontextprotocol/server-filesystem", "."]
+  #     allowed_tools: ["read_file", "list_directory"]
+  #     enabled: true
+
+cache:
+  enabled: true
+  response_ttl_sec: 300
+  embedding_ttl_sec: 86400
+
+integrations:
+  api:
+    host: "0.0.0.0"
+    port: 8000
+    cors_origins: ["*"]
+    sse_heartbeat_sec: 15
+    graceful_shutdown_sec: 20
+  slack:
+    enabled: false
+  whatsapp:
+    enabled: false
+
+observability:
+  log_level: "INFO"
+  log_format: "console" # console | json
+  otel_enabled: false
+  prometheus_enabled: true
+  audit_log_enabled: true
+  save_transcripts: true
