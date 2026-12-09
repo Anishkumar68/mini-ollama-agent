@@ -47,7 +47,8 @@ class ChatRequest(BaseModel):
 
 class CustomProviderRequest(BaseModel):
     name: str = Field(default="llamacpp", min_length=1, max_length=64)
-    base_url: str = Field(min_length=1, max_length=512)
+    provider_type: str = Field(default="openai_compat", min_length=1, max_length=32)
+    base_url: str = Field(default="", max_length=512)
     model: str = Field(default="default", min_length=1, max_length=256)
     api_key: str = ""
 
@@ -382,19 +383,47 @@ def create_app(
         auth: AuthDep,
     ) -> dict[str, Any]:
         container = _get_container(request)
-        prov = container.providers.register_custom_provider(
-            name=body.name,
-            base_url=body.base_url,
-            model=body.model,
-            api_key=body.api_key,
-        )
-        discovered = await prov.list_models()
+        try:
+            prov = await container.providers.register_custom_provider_async(
+                name=body.name,
+                base_url=body.base_url,
+                model=body.model,
+                api_key=body.api_key,
+                provider_type=body.provider_type,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        reachable = True
+        conn_error: str | None = None
+        if hasattr(prov, "test_connection"):
+            reachable, discovered, conn_error = await prov.test_connection()
+        else:
+            discovered = await prov.list_models()
+            if body.provider_type == "ollama" and not discovered:
+                reachable = False
+                conn_error = "No models returned from Ollama endpoint."
+                discovered = [body.model]
+
+        meta = container.providers.custom_endpoints[prov.name]
         return {
             "status": "registered",
             "provider": prov.name,
-            "base_url": container.providers.custom_endpoints[prov.name]["base_url"],
+            "provider_type": meta.get("provider_type", body.provider_type),
+            "base_url": meta["base_url"],
+            "reachable": reachable,
+            "error": conn_error,
             "models": discovered,
         }
+
+    @app.delete("/v1/providers/custom/{name}")
+    async def remove_custom_provider(
+        name: str,
+        request: Request,
+        auth: AuthDep,
+    ) -> dict[str, bool]:
+        container = _get_container(request)
+        return {"deleted": await container.providers.remove_custom_provider(name)}
 
     @app.get("/v1/models")
     async def list_models(

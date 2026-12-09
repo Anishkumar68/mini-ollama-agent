@@ -139,7 +139,7 @@ class OllamaProvider:
 
     async def list_models(self) -> list[str]:
         try:
-            resp = await self.client.get("/api/tags")
+            resp = await self.client.get("/api/tags", timeout=3.0)
             resp.raise_for_status()
             data = resp.json()
             return [m["name"] for m in data.get("models", []) if "name" in m]

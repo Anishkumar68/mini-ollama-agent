@@ -33,12 +33,20 @@ class ModelRouter:
     ) -> str:
         prov = (requested_provider or "").strip()
         mod = (requested_model or "").strip()
-        if prov and mod:
-            return f"{prov}:{mod}" if ":" not in mod else mod
-        if mod:
-            return f"{prov}:{mod}" if prov and ":" not in mod else mod
+
         if prov:
-            return f"{prov}:"
+            # Strip stale provider prefix if mod came from a different provider (e.g. "ollama:llama3.2:latest")
+            if ":" in mod:
+                prefix, rest = mod.split(":", 1)
+                if prefix == prov:
+                    return mod
+                if prefix in self.registry.providers:
+                    # Stale prefix from another provider -> use selected provider's default model
+                    return f"{prov}:"
+            return f"{prov}:{mod}" if mod else f"{prov}:"
+
+        if mod:
+            return mod
 
         lower = user_prompt.lower()
         if len(user_prompt) > 350 or any(h in lower for h in _COMPLEX_HINTS):

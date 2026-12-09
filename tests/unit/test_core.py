@@ -11,9 +11,10 @@ import pytest
 from chatbot.config import Settings, load_settings
 from chatbot.core.guardrails import GuardrailsEngine
 from chatbot.core.intent import classify_intent
+from chatbot.core.router import ModelRouter
 from chatbot.core.security import AuthError, authenticate_headers
 from chatbot.models.base import ThinkStreamParser
-from chatbot.models.registry import ProviderRegistry
+from chatbot.models.registry import ProviderRegistry, normalize_openai_base_url
 from chatbot.pipelines.chunker import chunk_text
 from chatbot.tools.filesystem import WorkspaceFilesystemTools
 from chatbot.tools.normalizer import normalize_tool_args
@@ -151,3 +152,41 @@ def test_custom_llamacpp_provider_registration() -> None:
     assert resolved_prov is prov
     assert resolved_model == "qwen2.5-7b"
     assert reg.custom_endpoints["llamacpp"]["base_url"] == "http://localhost:8080/v1"
+
+    # Empty model after `:` resolves to provider's default_model
+    resolved_prov2, resolved_model2 = reg.resolve("llamacpp:")
+    assert resolved_prov2 is prov
+    assert resolved_model2 == "qwen2.5-7b"
+
+
+def test_router_provider_overrides_stale_model_prefix() -> None:
+    cfg = Settings()
+    reg = ProviderRegistry(cfg)
+    reg.register_custom_provider(name="llamacpp", base_url="http://localhost:8080", model="qwen2.5")
+    router = ModelRouter(cfg, reg)
+
+    spec = router.select_model_spec(
+        "hello", requested_model="ollama:llama3.2:latest", requested_provider="llamacpp"
+    )
+    prov, mod = reg.resolve(spec)
+    assert prov.name == "llamacpp"
+    assert mod == "qwen2.5"
+
+    # Ollama tag with colon should stay intact when provider is ollama
+    spec_ol = router.select_model_spec(
+        "hello", requested_model="llama3.2:latest", requested_provider="ollama"
+    )
+    prov_ol, mod_ol = reg.resolve(spec_ol)
+    assert prov_ol.name == "ollama"
+    assert mod_ol == "llama3.2:latest"
+
+
+def test_url_normalization_preserves_custom_paths() -> None:
+    assert normalize_openai_base_url("http://localhost:8080") == "http://localhost:8080/v1"
+    assert normalize_openai_base_url("https://openrouter.ai/api/v1/") == "https://openrouter.ai/api/v1"
+    assert (
+        normalize_openai_base_url("https://generativelanguage.googleapis.com/v1beta/openai")
+        == "https://generativelanguage.googleapis.com/v1beta/openai"
+    )
+    with pytest.raises(ValueError):
+        normalize_openai_base_url("ftp://bad-host")

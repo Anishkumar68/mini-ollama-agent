@@ -46,15 +46,28 @@ def main(argv: list[str] | None = None) -> None:
     elif cmd == "api":
         host = args.host or settings.integrations.api.host
         port = args.port or settings.integrations.api.port
-        app = create_app(settings=settings)
-        uvicorn.run(
-            app,
-            host=host,
-            port=port,
-            timeout_graceful_shutdown=settings.integrations.api.graceful_shutdown_sec,
-            log_level=settings.observability.log_level.lower(),
-        )
-        
+        if args.reload:
+            uvicorn.run(
+                "chatbot.integrations.api_server:create_app",
+                factory=True,
+                host=host,
+                port=port,
+                reload=True,
+                reload_dirs=[str(settings.base_dir / "src")],
+                reload_includes=["*.py", "*.html", "*.j2"],
+                timeout_graceful_shutdown=settings.integrations.api.graceful_shutdown_sec,
+                log_level=settings.observability.log_level.lower(),
+            )
+        else:
+            app = create_app(settings=settings)
+            uvicorn.run(
+                app,
+                host=host,
+                port=port,
+                timeout_graceful_shutdown=settings.integrations.api.graceful_shutdown_sec,
+                log_level=settings.observability.log_level.lower(),
+            )
+
         # chatbot mcp-server ( need to go chatbot.yaml)
     elif cmd == "mcp-server":
         srv = build_mcp_server(settings)

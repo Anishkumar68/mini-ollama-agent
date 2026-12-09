@@ -33,7 +33,7 @@
           <select id="providerSelect" class="w-full bg-[#0b0f17] border border-gray-700 rounded-md px-2 py-1.5 text-gray-200 focus:outline-none focus:border-cyan-500">
             <option value="">auto</option>
             <option value="ollama">ollama</option>
-            <option value="custom">custom / llama.cpp</option>
+            <option value="__custom__">+ new custom</option>
           </select>
         </div>
         <div>
@@ -42,30 +42,65 @@
         </div>
       </div>
 
-      <!-- Custom Endpoint Toggle & Drawer (llama.cpp / vLLM / LM Studio / Custom OpenAI-compat) -->
       <div class="flex items-center justify-between">
         <button id="toggleCustomBtn" type="button" class="text-[11px] text-cyan-400 hover:text-cyan-300 underline underline-offset-2">
-          ⚙ Custom Endpoint (llama.cpp / API)
+          ⚙ Custom Endpoint / Provider
         </button>
         <span id="healthBadge" class="px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800/60">ready</span>
       </div>
 
-      <div id="customPanel" class="hidden bg-[#0b0f17] border border-gray-800 rounded-lg p-2.5 space-y-2">
+      <!-- Custom Endpoint Form (llama.cpp, vLLM, LM Studio, Ollama, OpenAI, Anthropic, Gemini) -->
+      <form id="customEndpointForm" class="hidden bg-[#0b0f17] border border-gray-800 rounded-lg p-2.5 space-y-2">
         <div class="flex flex-wrap gap-1">
-          <button type="button" onclick="applyPreset('llamacpp','http://localhost:8080/v1','local-model')" class="px-1.5 py-0.5 rounded bg-gray-800 hover:bg-gray-700 text-[10px] text-cyan-300">llama.cpp</button>
-          <button type="button" onclick="applyPreset('lmstudio','http://localhost:1234/v1','local-model')" class="px-1.5 py-0.5 rounded bg-gray-800 hover:bg-gray-700 text-[10px] text-cyan-300">LM Studio</button>
-          <button type="button" onclick="applyPreset('vllm','http://localhost:8001/v1','default')" class="px-1.5 py-0.5 rounded bg-gray-800 hover:bg-gray-700 text-[10px] text-cyan-300">vLLM</button>
-          <button type="button" onclick="applyPreset('openrouter','https://openrouter.ai/api/v1','openai/gpt-4o-mini')" class="px-1.5 py-0.5 rounded bg-gray-800 hover:bg-gray-700 text-[10px] text-cyan-300">OpenRouter</button>
+          <button type="button" onclick="applyPreset('llamacpp','openai_compat','http://localhost:8080/v1','local-model')" class="px-1.5 py-0.5 rounded bg-gray-800 hover:bg-gray-700 text-[10px] text-cyan-300">llama.cpp</button>
+          <button type="button" onclick="applyPreset('lmstudio','openai_compat','http://localhost:1234/v1','local-model')" class="px-1.5 py-0.5 rounded bg-gray-800 hover:bg-gray-700 text-[10px] text-cyan-300">LM Studio</button>
+          <button type="button" onclick="applyPreset('vllm','openai_compat','http://localhost:8001/v1','default')" class="px-1.5 py-0.5 rounded bg-gray-800 hover:bg-gray-700 text-[10px] text-cyan-300">vLLM</button>
+          <button type="button" onclick="applyPreset('remote-ollama','ollama','http://localhost:11434','llama3.2:latest')" class="px-1.5 py-0.5 rounded bg-gray-800 hover:bg-gray-700 text-[10px] text-cyan-300">Ollama</button>
+          <button type="button" onclick="applyPreset('openrouter','openai_compat','https://openrouter.ai/api/v1','openai/gpt-4o-mini')" class="px-1.5 py-0.5 rounded bg-gray-800 hover:bg-gray-700 text-[10px] text-cyan-300">OpenRouter</button>
+          <button type="button" onclick="applyPreset('openai','openai','https://api.openai.com/v1','gpt-4o-mini')" class="px-1.5 py-0.5 rounded bg-gray-800 hover:bg-gray-700 text-[10px] text-emerald-300">OpenAI</button>
+          <button type="button" onclick="applyPreset('anthropic','anthropic','','claude-3-5-sonnet-latest')" class="px-1.5 py-0.5 rounded bg-gray-800 hover:bg-gray-700 text-[10px] text-emerald-300">Anthropic</button>
+          <button type="button" onclick="applyPreset('gemini','gemini','','gemini-2.5-flash')" class="px-1.5 py-0.5 rounded bg-gray-800 hover:bg-gray-700 text-[10px] text-emerald-300">Gemini</button>
         </div>
-        <input id="customName" type="text" placeholder="Provider alias (e.g. llamacpp)" value="llamacpp" class="w-full bg-[#101622] border border-gray-800 rounded px-2 py-1 text-gray-200" />
-        <input id="customUrl" type="text" placeholder="Base URL (e.g. http://localhost:8080/v1)" class="w-full bg-[#101622] border border-gray-800 rounded px-2 py-1 text-gray-200" />
-        <input id="customModel" type="text" placeholder="Model ID (e.g. qwen2.5-7b)" class="w-full bg-[#101622] border border-gray-800 rounded px-2 py-1 text-gray-200" />
-        <input id="customApiKey" type="password" placeholder="Optional Provider API Key" class="w-full bg-[#101622] border border-gray-800 rounded px-2 py-1 text-gray-200" />
-        <div class="flex items-center justify-between gap-2">
-          <button id="saveCustomBtn" type="button" class="flex-1 py-1 rounded bg-cyan-700 hover:bg-cyan-600 text-white font-medium">Connect & Save</button>
-          <span id="customStatus" class="text-[10px] text-gray-400 truncate max-w-[90px]"></span>
+
+        <div class="grid grid-cols-2 gap-1.5">
+          <div>
+            <label class="block text-[10px] text-gray-500 mb-0.5">Type</label>
+            <select id="customType" class="w-full bg-[#101622] border border-gray-800 rounded px-1.5 py-1 text-gray-200">
+              <option value="openai_compat">OpenAI-Compat</option>
+              <option value="ollama">Ollama</option>
+              <option value="openai">OpenAI</option>
+              <option value="anthropic">Anthropic</option>
+              <option value="gemini">Gemini</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] text-gray-500 mb-0.5">Alias</label>
+            <input id="customName" type="text" required placeholder="llamacpp" value="llamacpp" class="w-full bg-[#101622] border border-gray-800 rounded px-2 py-1 text-gray-200" />
+          </div>
         </div>
-      </div>
+
+        <div id="customUrlWrap">
+          <label class="block text-[10px] text-gray-500 mb-0.5">Base URL</label>
+          <input id="customUrl" type="text" placeholder="http://localhost:8080/v1" class="w-full bg-[#101622] border border-gray-800 rounded px-2 py-1 text-gray-200" />
+        </div>
+
+        <div>
+          <label class="block text-[10px] text-gray-500 mb-0.5">Model ID</label>
+          <input id="customModel" type="text" required placeholder="local-model" value="local-model" class="w-full bg-[#101622] border border-gray-800 rounded px-2 py-1 text-gray-200" />
+        </div>
+
+        <div>
+          <label class="block text-[10px] text-gray-500 mb-0.5">API Key (optional for local)</label>
+          <input id="customApiKey" type="password" placeholder="sk-... (optional)" class="w-full bg-[#101622] border border-gray-800 rounded px-2 py-1 text-gray-200" />
+        </div>
+
+        <button id="saveCustomBtn" type="submit" class="w-full py-1.5 rounded bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50 text-white font-medium transition">
+          Save & Test Endpoint
+        </button>
+        <div id="customStatus" class="text-[10px] text-gray-400 break-words"></div>
+
+        <div id="savedCustomList" class="space-y-1 pt-1 border-t border-gray-800/80"></div>
+      </form>
 
       <div class="flex items-center justify-between">
         <label class="text-gray-400 flex items-center gap-1.5 cursor-pointer">
@@ -121,10 +156,25 @@
   </main>
 
   <script>
+    function generateId() {
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID().slice(0, 12);
+      }
+      if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+        const arr = new Uint8Array(6);
+        crypto.getRandomValues(arr);
+        return Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
+      }
+      return (Date.now().toString(36) + Math.random().toString(36).slice(2, 8)).slice(0, 12);
+    }
+
     const state = {
-      sessionId: localStorage.getItem('chatbot_session') || crypto.randomUUID().slice(0, 12),
+      sessionId: localStorage.getItem('chatbot_session') || generateId(),
       streaming: false,
       apiKey: localStorage.getItem('chatbot_api_key') || '',
+      allModels: [],
+      defaultModel: '',
+      providers: [],
     };
 
     const $ = (id) => document.getElementById(id);
@@ -136,66 +186,6 @@
       refreshMeta();
     });
 
-    // Restore custom endpoint fields from localStorage
-    ['customName', 'customUrl', 'customModel'].forEach((id) => {
-      const saved = localStorage.getItem('chatbot_' + id);
-      if (saved) $(id).value = saved;
-    });
-
-    $('toggleCustomBtn').addEventListener('click', () => {
-      $('customPanel').classList.toggle('hidden');
-    });
-
-    $('providerSelect').addEventListener('change', (e) => {
-      if (e.target.value === 'custom') $('customPanel').classList.remove('hidden');
-    });
-
-    window.applyPreset = (name, url, model) => {
-      $('customName').value = name;
-      $('customUrl').value = url;
-      $('customModel').value = model;
-      $('customPanel').classList.remove('hidden');
-    };
-
-    $('saveCustomBtn').addEventListener('click', async () => {
-      const name = $('customName').value.trim() || 'llamacpp';
-      const base_url = $('customUrl').value.trim();
-      const model = $('customModel').value.trim() || 'default';
-      const api_key = $('customApiKey').value.trim();
-      if (!base_url) {
-        $('customStatus').textContent = 'Enter Base URL';
-        return;
-      }
-      localStorage.setItem('chatbot_customName', name);
-      localStorage.setItem('chatbot_customUrl', base_url);
-      localStorage.setItem('chatbot_customModel', model);
-
-      $('customStatus').textContent = 'Connecting...';
-      try {
-        const res = await fetch('/v1/providers/custom', {
-          method: 'POST',
-          headers: headers({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ name, base_url, model, api_key }),
-        });
-        if (!res.ok) {
-          $('customStatus').textContent = 'Failed';
-          return;
-        }
-        const data = await res.json();
-        $('customStatus').textContent = `OK (${(data.models || []).length})`;
-        await refreshMeta();
-        $('providerSelect').value = data.provider;
-        if (data.models && data.models.length) {
-          const spec = `${data.provider}:${data.models[0]}`;
-          if ([...$('modelSelect').options].some((o) => o.value === spec)) {
-            $('modelSelect').value = spec;
-          }
-        }
-      } catch (err) {
-        $('customStatus').textContent = 'Error';
-      }
-    });
-
     function headers(extra = {}) {
       const h = { ...extra };
       if (state.apiKey) h['X-API-Key'] = state.apiKey;
@@ -203,8 +193,186 @@
     }
 
     function escapeHtml(str) {
-      return str.replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+      return String(str).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
     }
+
+    function getSavedCustomEndpoints() {
+      try {
+        return JSON.parse(localStorage.getItem('chatbot_custom_endpoints') || '[]');
+      } catch {
+        return [];
+      }
+    }
+
+    function saveCustomEndpointsLocal(list) {
+      localStorage.setItem('chatbot_custom_endpoints', JSON.stringify(list));
+    }
+
+    function syncUrlFieldVisibility() {
+      const ptype = $('customType').value;
+      const needsUrl = ptype === 'openai_compat' || ptype === 'ollama' || ptype === 'openai';
+      $('customUrlWrap').classList.toggle('hidden', !needsUrl);
+    }
+
+    $('customType').addEventListener('change', syncUrlFieldVisibility);
+
+    $('toggleCustomBtn').addEventListener('click', () => {
+      $('customEndpointForm').classList.toggle('hidden');
+      syncUrlFieldVisibility();
+    });
+
+    function renderModelOptions() {
+      const prov = $('providerSelect').value;
+      const prevModel = $('modelSelect').value;
+      if (prov === '__custom__') {
+        const cm = $('customModel').value.trim() || 'custom-model';
+        $('modelSelect').innerHTML = `<option value="${escapeHtml(cm)}">custom: ${escapeHtml(cm)}</option>`;
+        return;
+      }
+      let filtered = state.allModels;
+      if (prov) {
+        filtered = state.allModels.filter((m) => m.startsWith(`${prov}:`));
+        if (!filtered.length) {
+          const pInfo = state.providers.find((p) => p.name === prov);
+          if (pInfo && pInfo.default_model) {
+            filtered = [`${prov}:${pInfo.default_model}`];
+          }
+        }
+      }
+      $('modelSelect').innerHTML = filtered
+        .map((m) => `<option value="${escapeHtml(m)}" ${m === (prevModel || state.defaultModel) ? 'selected' : ''}>${escapeHtml(m)}</option>`)
+        .join('') || '<option value="">(default)</option>';
+    }
+
+    $('providerSelect').addEventListener('change', (e) => {
+      if (e.target.value === '__custom__') {
+        $('customEndpointForm').classList.remove('hidden');
+        syncUrlFieldVisibility();
+        renderModelOptions();
+        $('customUrl').focus();
+      } else {
+        renderModelOptions();
+      }
+    });
+
+    window.applyPreset = (name, ptype, url, model) => {
+      $('customName').value = name;
+      $('customType').value = ptype;
+      $('customUrl').value = url;
+      $('customModel').value = model;
+      $('customEndpointForm').classList.remove('hidden');
+      syncUrlFieldVisibility();
+    };
+
+    function renderSavedCustomList() {
+      const list = getSavedCustomEndpoints();
+      if (!list.length) {
+        $('savedCustomList').innerHTML = '';
+        return;
+      }
+      $('savedCustomList').innerHTML = list.map((ep) => `
+        <div class="flex items-center justify-between gap-1 bg-[#101622] border border-gray-800 rounded px-2 py-1">
+          <button type="button" onclick="selectCustomEndpoint('${escapeHtml(ep.name)}')" class="text-left truncate flex-1 text-cyan-300 hover:underline">
+            ${escapeHtml(ep.name)} <span class="text-gray-500">(${escapeHtml(ep.model)})</span>
+          </button>
+          <button type="button" onclick="deleteCustomEndpoint('${escapeHtml(ep.name)}')" class="text-gray-500 hover:text-rose-400 px-1" title="Remove">×</button>
+        </div>`).join('');
+    }
+
+    window.selectCustomEndpoint = (name) => {
+      $('providerSelect').value = name;
+      renderModelOptions();
+    };
+
+    window.deleteCustomEndpoint = async (name) => {
+      const remaining = getSavedCustomEndpoints().filter((x) => x.name !== name);
+      saveCustomEndpointsLocal(remaining);
+      renderSavedCustomList();
+      await fetch(`/v1/providers/custom/${encodeURIComponent(name)}`, {
+        method: 'DELETE',
+        headers: headers(),
+      }).catch(() => {});
+      if ($('providerSelect').value === name) $('providerSelect').value = '';
+      await refreshMeta();
+    };
+
+    async function registerEndpointOnServer(payload, silent = false) {
+      if (!silent) {
+        $('saveCustomBtn').disabled = true;
+        $('customStatus').className = 'text-[10px] text-gray-400 break-words';
+        $('customStatus').textContent = 'Testing connection...';
+      }
+      try {
+        const res = await fetch('/v1/providers/custom', {
+          method: 'POST',
+          headers: headers({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          if (!silent) {
+            $('customStatus').className = 'text-[10px] text-rose-400 break-words';
+            $('customStatus').textContent = data.detail || `HTTP ${res.status}`;
+          }
+          return null;
+        }
+        if (!silent) {
+          if (data.reachable) {
+            $('customStatus').className = 'text-[10px] text-emerald-400 break-words';
+            $('customStatus').textContent = `✔ Connected (${(data.models || []).length} models)`;
+          } else {
+            $('customStatus').className = 'text-[10px] text-amber-300 break-words';
+            $('customStatus').textContent = `⚠ Saved, endpoint unreachable: ${data.error || 'no response'}`;
+          }
+        }
+        return data;
+      } catch (err) {
+        if (!silent) {
+          $('customStatus').className = 'text-[10px] text-rose-400 break-words';
+          $('customStatus').textContent = `Error: ${err.message || err}`;
+        }
+        return null;
+      } finally {
+        if (!silent) $('saveCustomBtn').disabled = false;
+      }
+    }
+
+    $('customEndpointForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = $('customName').value.trim() || 'llamacpp';
+      const provider_type = $('customType').value;
+      const base_url = $('customUrl').value.trim();
+      const model = $('customModel').value.trim() || 'default';
+      const api_key = $('customApiKey').value.trim();
+
+      if ((provider_type === 'openai_compat' || provider_type === 'ollama') && !base_url) {
+        $('customStatus').className = 'text-[10px] text-rose-400 break-words';
+        $('customStatus').textContent = 'Base URL is required.';
+        return;
+      }
+
+      const data = await registerEndpointOnServer({ name, provider_type, base_url, model, api_key });
+      if (!data) return;
+
+      // Persist endpoint metadata locally (never store API key in localStorage)
+      const saved = getSavedCustomEndpoints().filter((x) => x.name !== data.provider);
+      saved.push({ name: data.provider, provider_type: data.provider_type, base_url: data.base_url, model });
+      saveCustomEndpointsLocal(saved);
+      renderSavedCustomList();
+
+      await refreshMeta();
+      $('providerSelect').value = data.provider;
+      renderModelOptions();
+      if (data.models && data.models.length) {
+        const spec = `${data.provider}:${data.models[0]}`;
+        if ([...$('modelSelect').options].some((o) => o.value === spec)) {
+          $('modelSelect').value = spec;
+        }
+      }
+      if (data.reachable) {
+        $('customEndpointForm').classList.add('hidden');
+      }
+    });
 
     function renderMarkdownLite(text) {
       let html = escapeHtml(text);
@@ -262,20 +430,21 @@
         ]);
         if (pRes.ok) {
           const pData = await pRes.json();
+          state.providers = pData.providers || [];
           const curProv = $('providerSelect').value;
           const opts = ['<option value="">auto</option>']
-            .concat(pData.providers.map((p) => `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}${p.is_custom ? ' ★' : ''}</option>`))
-            .concat(['<option value="custom">custom / llama.cpp</option>']);
+            .concat(state.providers.map((p) => `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}${p.is_custom ? ' ★' : ''}</option>`))
+            .concat(['<option value="__custom__">+ new custom</option>']);
           $('providerSelect').innerHTML = opts.join('');
-          if (curProv) $('providerSelect').value = curProv;
+          if (curProv && [...$('providerSelect').options].some((o) => o.value === curProv)) {
+            $('providerSelect').value = curProv;
+          }
         }
         if (mRes.ok) {
           const mData = await mRes.json();
-          const curModel = $('modelSelect').value;
-          $('modelSelect').innerHTML = mData.models.map((m) => `<option value="${escapeHtml(m)}" ${m === mData.default ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('');
-          if (curModel && [...$('modelSelect').options].some((o) => o.value === curModel)) {
-            $('modelSelect').value = curModel;
-          }
+          state.allModels = mData.models || [];
+          state.defaultModel = mData.default || '';
+          renderModelOptions();
         }
         if (sRes.ok) {
           const sData = await sRes.json();
@@ -291,12 +460,18 @@
         if (mcpRes.ok) {
           const mcpData = await mcpRes.json();
           $('mcpStatus').textContent = mcpData.servers.length ? `MCP: ${mcpData.servers.map((s) => s.name).join(', ')}` : 'MCP: 0 servers';
+        } else {
+          $('mcpStatus').textContent = `MCP: HTTP ${mcpRes.status}`;
         }
         if (hRes.ok) {
           $('healthBadge').textContent = 'ready';
           $('healthBadge').className = 'px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800/60';
+        } else {
+          $('healthBadge').textContent = 'degraded';
+          $('healthBadge').className = 'px-2 py-0.5 rounded-full bg-amber-950 text-amber-300 border border-amber-800/60';
         }
       } catch (err) {
+        $('mcpStatus').textContent = 'MCP: offline';
         console.warn(err);
       }
     }
@@ -322,7 +497,7 @@
     };
 
     $('newChatBtn').addEventListener('click', () => {
-      state.sessionId = crypto.randomUUID().slice(0, 12);
+      state.sessionId = generateId();
       localStorage.setItem('chatbot_session', state.sessionId);
       $('sessionLabel').textContent = state.sessionId;
       $('chatLog').innerHTML = '';
@@ -359,7 +534,7 @@
       let thinkAccum = '';
 
       const selectedProv = $('providerSelect').value || null;
-      const isEphemeralCustom = selectedProv === 'custom' && $('customUrl').value.trim();
+      const isEphemeralCustom = selectedProv === '__custom__' && $('customUrl').value.trim();
       const bodyPayload = {
         session_id: state.sessionId,
         message: text,
@@ -442,7 +617,16 @@
       }
     });
 
-    refreshMeta();
+    (async () => {
+      renderSavedCustomList();
+      // Re-sync saved non-key custom endpoints (e.g. llama.cpp / Ollama / LM Studio) if server restarted
+      for (const ep of getSavedCustomEndpoints()) {
+        if (ep.provider_type === 'openai_compat' || ep.provider_type === 'ollama') {
+          await registerEndpointOnServer(ep, true);
+        }
+      }
+      await refreshMeta();
+    })();
   </script>
 </body>
 </html>

@@ -169,13 +169,18 @@ class OpenAIProvider:
             model=chosen,
         )
 
-    async def list_models(self) -> list[str]:
+    async def test_connection(self) -> tuple[bool, list[str], str | None]:
+        """Tests endpoint reachability with a fast 3s timeout and discovers models."""
         try:
-            resp = await self.client.models.list()
+            resp = await self.client.models.list(timeout=3.0)
             ids = [m.id for m in resp.data if getattr(m, "id", None)]
-            return ids or [self.default_model]
-        except Exception:
-            return [self.default_model]
+            return True, (ids or [self.default_model]), None
+        except Exception as exc:
+            return False, [self.default_model], str(exc)
+
+    async def list_models(self) -> list[str]:
+        _, models, _ = await self.test_connection()
+        return models
 
     async def close(self) -> None:
         await self.client.close()

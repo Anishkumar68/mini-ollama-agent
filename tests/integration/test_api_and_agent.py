@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from httpx import ASGITransport, AsyncClient
@@ -166,18 +168,92 @@ async def test_custom_provider_registration_and_listing(test_container) -> None:
     container, _ = test_container
     app = create_app(settings=container.settings, prebuilt_container=container)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        reg = await client.post(
+        # Invalid URL returns 400
+        bad = await client.post(
             "/v1/providers/custom",
-            json={
-                "name": "llamacpp",
-                "base_url": "http://localhost:8080",
-                "model": "qwen2.5-3b",
-            },
+            json={"name": "bad", "base_url": "not-a-url", "model": "x"},
         )
-        assert reg.status_code == 200
-        assert reg.json()["base_url"] == "http://localhost:8080/v1"
+        assert bad.status_code == 400
 
-        provs = await client.get("/v1/providers")
-        assert provs.status_code == 200
-        names = [p["name"] for p in provs.json()["providers"]]
-        assert "llamacpp" in names
+        class _FakeLlamaHandler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                if self.path == "/v1/models":
+                    payload = json.dumps(
+                        {"object": "list", "data": [{"id": "qwen2.5-3b-instruct"}]}
+                    ).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.end_headers()
+                    self.wfile.write(payload)
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+
+            def do_POST(self) -> None:
+                if self.path == "/v1/chat/completions":
+                    length = int(self.headers.get("Content-Length", "0"))
+                    _ = self.rfile.read(length)
+                    sse_body = (
+                        b'data: {"id":"1","choices":[{"index":0,"delta":{"content":"Hi from llama.cpp!"}}]}\n\n'
+                        b'data: {"id":"1","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n'
+                        b"data: [DONE]\n\n"
+                    )
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.send_header("Content-Length", str(len(sse_body)))
+                    self.end_headers()
+                    self.wfile.write(sse_body)
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+
+            def log_message(self, format: str, *args) -> None:
+                return
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), _FakeLlamaHandler)
+        port = srv.server_address[1]
+        thread = threading.Thread(target=srv.serve_forever, daemon=True)
+        thread.start()
+
+        try:
+            reg = await client.post(
+                "/v1/providers/custom",
+                json={
+                    "name": "llamacpp",
+                    "provider_type": "openai_compat",
+                    "base_url": f"http://127.0.0.1:{port}",
+                    "model": "qwen2.5-3b-instruct",
+                },
+            )
+            assert reg.status_code == 200
+            reg_data = reg.json()
+            assert reg_data["base_url"] == f"http://127.0.0.1:{port}/v1"
+            assert reg_data["reachable"] is True
+            assert reg_data["models"] == ["qwen2.5-3b-instruct"]
+
+            provs = await client.get("/v1/providers")
+            assert provs.status_code == 200
+            assert "llamacpp" in [p["name"] for p in provs.json()["providers"]]
+
+            # Chat using registered custom provider even if stale model prefix is passed
+            chat_resp = await client.post(
+                "/v1/chat",
+                json={
+                    "session_id": "llama-s1",
+                    "message": "hello!",
+                    "provider": "llamacpp",
+                    "model": "ollama:llama3.2:latest",
+                },
+            )
+            assert chat_resp.status_code == 200
+            assert "Hi from llama.cpp!" in chat_resp.json()["reply"]
+            assert chat_resp.json()["meta"]["provider"] == "llamacpp"
+
+            # Remove custom provider cleanly
+            del_resp = await client.delete("/v1/providers/custom/llamacpp")
+            assert del_resp.status_code == 200
+            assert del_resp.json()["deleted"] is True
+        finally:
+            srv.shutdown()
+            srv.server_close()
