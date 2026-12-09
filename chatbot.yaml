@@ -46,8 +46,8 @@ storage:
   # Production backends: postgres + redis + qdrant (or pgvector)
   # Local dev profile can use sqlite/memory when infra isn't booted, or run `docker compose up -d`
   memory_backend: "postgres" # postgres | sqlite
-  cache_backend: "redis"     # redis | memory
-  vector_backend: "qdrant"   # qdrant | pgvector
+  cache_backend: "redis" # redis | memory
+  vector_backend: "qdrant" # qdrant | pgvector
   auto_fallback_local_in_dev: true # In development only, gracefully fall back if Postgres/Redis unavailable
 
 memory:
@@ -75,12 +75,12 @@ mcp:
   max_concurrent_calls: 4
   servers: {}
   # Example:
-  #   filesystem:
-  #     transport: "stdio"
-  #     command: "npx"
-  #     args: ["-y", "@modelcontextprotocol/server-filesystem", "."]
-  #     allowed_tools: ["read_file", "list_directory"]
-  #     enabled: true
+  filesystem:
+    transport: "stdio"
+    command: "npx"
+    args: ["-y", "@modelcontextprotocol/server-filesystem", "."]
+    allowed_tools: ["read_file", "list_directory"]
+    enabled: true
 
 cache:
   enabled: true
