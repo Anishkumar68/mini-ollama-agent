@@ -54,6 +54,8 @@ def main(argv: list[str] | None = None) -> None:
             timeout_graceful_shutdown=settings.integrations.api.graceful_shutdown_sec,
             log_level=settings.observability.log_level.lower(),
         )
+        
+        # chatbot mcp-server ( need to go chatbot.yaml)
     elif cmd == "mcp-server":
         srv = build_mcp_server(settings)
         srv.run(transport=args.transport)

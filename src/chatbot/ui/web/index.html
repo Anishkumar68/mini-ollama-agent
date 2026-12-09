@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GenAI Chatbot — Fast SSE Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root { color-scheme: dark; }
+    body { background: #0b0f17; color: #e5e7eb; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+    .scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scroll-thin::-webkit-scrollbar-thumb { background: #263042; border-radius: 9999px; }
+    pre { background: #111827; border: 1px solid #1f2937; border-radius: 0.5rem; padding: 0.75rem; overflow-x: auto; font-size: 0.85rem; margin: 0.5rem 0; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85em; }
+    .prose-inline code:not(pre code) { background: #1f2937; padding: 0.12rem 0.35rem; border-radius: 0.25rem; color: #93c5fd; }
+  </style>
+</head>
+<body class="h-screen flex overflow-hidden bg-[#0b0f17] text-gray-100">
+  <!-- Sidebar -->
+  <aside id="sidebar" class="w-80 bg-[#101622] border-r border-gray-800 flex flex-col shrink-0">
+    <div class="p-4 border-b border-gray-800 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="text-cyan-400 text-lg">⚡</span>
+        <span class="font-semibold tracking-tight text-sm">GenAI Chatbot</span>
+      </div>
+      <button id="newChatBtn" class="px-2.5 py-1 text-xs font-medium bg-cyan-600 hover:bg-cyan-500 text-white rounded-md transition">+ New</button>
+    </div>
+
+    <div class="p-3 border-b border-gray-800 space-y-2.5 text-xs">
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-gray-400 mb-1">Provider</label>
+          <select id="providerSelect" class="w-full bg-[#0b0f17] border border-gray-700 rounded-md px-2 py-1.5 text-gray-200 focus:outline-none focus:border-cyan-500">
+            <option value="">auto</option>
+            <option value="ollama">ollama</option>
+            <option value="custom">custom / llama.cpp</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-gray-400 mb-1">Model</label>
+          <select id="modelSelect" class="w-full bg-[#0b0f17] border border-gray-700 rounded-md px-2 py-1.5 text-gray-200 focus:outline-none focus:border-cyan-500"></select>
+        </div>
+      </div>
+
+      <!-- Custom Endpoint Toggle & Drawer (llama.cpp / vLLM / LM Studio / Custom OpenAI-compat) -->
+      <div class="flex items-center justify-between">
+        <button id="toggleCustomBtn" type="button" class="text-[11px] text-cyan-400 hover:text-cyan-300 underline underline-offset-2">
+          ⚙ Custom Endpoint (llama.cpp / API)
+        </button>
+        <span id="healthBadge" class="px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800/60">ready</span>
+      </div>
+
+      <div id="customPanel" class="hidden bg-[#0b0f17] border border-gray-800 rounded-lg p-2.5 space-y-2">
+        <div class="flex flex-wrap gap-1">
+          <button type="button" onclick="applyPreset('llamacpp','http://localhost:8080/v1','local-model')" class="px-1.5 py-0.5 rounded bg-gray-800 hover:bg-gray-700 text-[10px] text-cyan-300">llama.cpp</button>
+          <button type="button" onclick="applyPreset('lmstudio','http://localhost:1234/v1','local-model')" class="px-1.5 py-0.5 rounded bg-gray-800 hover:bg-gray-700 text-[10px] text-cyan-300">LM Studio</button>
+          <button type="button" onclick="applyPreset('vllm','http://localhost:8001/v1','default')" class="px-1.5 py-0.5 rounded bg-gray-800 hover:bg-gray-700 text-[10px] text-cyan-300">vLLM</button>
+          <button type="button" onclick="applyPreset('openrouter','https://openrouter.ai/api/v1','openai/gpt-4o-mini')" class="px-1.5 py-0.5 rounded bg-gray-800 hover:bg-gray-700 text-[10px] text-cyan-300">OpenRouter</button>
+        </div>
+        <input id="customName" type="text" placeholder="Provider alias (e.g. llamacpp)" value="llamacpp" class="w-full bg-[#101622] border border-gray-800 rounded px-2 py-1 text-gray-200" />
+        <input id="customUrl" type="text" placeholder="Base URL (e.g. http://localhost:8080/v1)" class="w-full bg-[#101622] border border-gray-800 rounded px-2 py-1 text-gray-200" />
+        <input id="customModel" type="text" placeholder="Model ID (e.g. qwen2.5-7b)" class="w-full bg-[#101622] border border-gray-800 rounded px-2 py-1 text-gray-200" />
+        <input id="customApiKey" type="password" placeholder="Optional Provider API Key" class="w-full bg-[#101622] border border-gray-800 rounded px-2 py-1 text-gray-200" />
+        <div class="flex items-center justify-between gap-2">
+          <button id="saveCustomBtn" type="button" class="flex-1 py-1 rounded bg-cyan-700 hover:bg-cyan-600 text-white font-medium">Connect & Save</button>
+          <span id="customStatus" class="text-[10px] text-gray-400 truncate max-w-[90px]"></span>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between">
+        <label class="text-gray-400 flex items-center gap-1.5 cursor-pointer">
+          <input id="ragToggle" type="checkbox" checked class="accent-cyan-500" />
+          <span>RAG Knowledge</span>
+        </label>
+        <input id="apiKeyInput" type="password" placeholder="Auth X-API-Key" class="w-32 bg-[#0b0f17] border border-gray-800 rounded-md px-2 py-1 text-gray-300 placeholder-gray-600 focus:outline-none focus:border-cyan-500" />
+      </div>
+    </div>
+
+    <div class="flex-1 overflow-y-auto scroll-thin p-2 space-y-1">
+      <div class="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500">Sessions</div>
+      <div id="sessionList" class="space-y-1"></div>
+
+      <div class="pt-4 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500">Tools & MCP</div>
+      <div id="toolsList" class="px-2 space-y-1 text-xs text-gray-400"></div>
+    </div>
+
+    <div class="p-3 border-t border-gray-800 text-[11px] text-gray-500 flex justify-between">
+      <span>Zero-Build HTML/SSE</span>
+      <span id="metricsPill">TTFT --</span>
+    </div>
+  </aside>
+
+  <!-- Main Chat Pane -->
+  <main class="flex-1 flex flex-col min-w-0">
+    <header class="h-12 border-b border-gray-800 bg-[#0d121c] px-4 flex items-center justify-between text-xs">
+      <div class="flex items-center gap-2 truncate">
+        <span class="text-gray-400">Session:</span>
+        <code id="sessionLabel" class="text-cyan-300 bg-cyan-950/40 px-2 py-0.5 rounded"></code>
+      </div>
+      <div id="mcpStatus" class="text-gray-400 truncate">MCP: checking...</div>
+    </header>
+
+    <div id="chatLog" class="flex-1 overflow-y-auto scroll-thin p-4 md:p-6 space-y-4">
+      <div class="max-w-3xl mx-auto text-center py-12 text-gray-500 text-sm">
+        <div class="text-2xl mb-2">⚡</div>
+        <div class="text-gray-300 font-medium">Production GenAI Chatbot Ready</div>
+        <div class="mt-1">Streaming SSE • Custom llama.cpp/API Endpoints • Intent Shortcut • Stage Telemetry</div>
+      </div>
+    </div>
+
+    <footer class="border-t border-gray-800 bg-[#0d121c] p-3 md:p-4">
+      <form id="chatForm" class="max-w-3xl mx-auto flex gap-2 items-end">
+        <textarea id="promptInput" rows="1" placeholder="Ask anything, run tools, or query knowledge..."
+          class="flex-1 resize-none bg-[#111827] border border-gray-700 rounded-xl px-3.5 py-2.5 text-sm text-gray-100 placeholder-gray-500 focus:outline-none focus:border-cyan-500 max-h-40"></textarea>
+        <button id="sendBtn" type="submit"
+          class="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-sm font-medium text-white transition">
+          Send
+        </button>
+      </form>
+    </footer>
+  </main>
+
+  <script>
+    const state = {
+      sessionId: localStorage.getItem('chatbot_session') || crypto.randomUUID().slice(0, 12),
+      streaming: false,
+      apiKey: localStorage.getItem('chatbot_api_key') || '',
+    };
+
+    const $ = (id) => document.getElementById(id);
+    $('sessionLabel').textContent = state.sessionId;
+    $('apiKeyInput').value = state.apiKey;
+    $('apiKeyInput').addEventListener('change', (e) => {
+      state.apiKey = e.target.value.trim();
+      localStorage.setItem('chatbot_api_key', state.apiKey);
+      refreshMeta();
+    });
+
+    // Restore custom endpoint fields from localStorage
+    ['customName', 'customUrl', 'customModel'].forEach((id) => {
+      const saved = localStorage.getItem('chatbot_' + id);
+      if (saved) $(id).value = saved;
+    });
+
+    $('toggleCustomBtn').addEventListener('click', () => {
+      $('customPanel').classList.toggle('hidden');
+    });
+
+    $('providerSelect').addEventListener('change', (e) => {
+      if (e.target.value === 'custom') $('customPanel').classList.remove('hidden');
+    });
+
+    window.applyPreset = (name, url, model) => {
+      $('customName').value = name;
+      $('customUrl').value = url;
+      $('customModel').value = model;
+      $('customPanel').classList.remove('hidden');
+    };
+
+    $('saveCustomBtn').addEventListener('click', async () => {
+      const name = $('customName').value.trim() || 'llamacpp';
+      const base_url = $('customUrl').value.trim();
+      const model = $('customModel').value.trim() || 'default';
+      const api_key = $('customApiKey').value.trim();
+      if (!base_url) {
+        $('customStatus').textContent = 'Enter Base URL';
+        return;
+      }
+      localStorage.setItem('chatbot_customName', name);
+      localStorage.setItem('chatbot_customUrl', base_url);
+      localStorage.setItem('chatbot_customModel', model);
+
+      $('customStatus').textContent = 'Connecting...';
+      try {
+        const res = await fetch('/v1/providers/custom', {
+          method: 'POST',
+          headers: headers({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ name, base_url, model, api_key }),
+        });
+        if (!res.ok) {
+          $('customStatus').textContent = 'Failed';
+          return;
+        }
+        const data = await res.json();
+        $('customStatus').textContent = `OK (${(data.models || []).length})`;
+        await refreshMeta();
+        $('providerSelect').value = data.provider;
+        if (data.models && data.models.length) {
+          const spec = `${data.provider}:${data.models[0]}`;
+          if ([...$('modelSelect').options].some((o) => o.value === spec)) {
+            $('modelSelect').value = spec;
+          }
+        }
+      } catch (err) {
+        $('customStatus').textContent = 'Error';
+      }
+    });
+
+    function headers(extra = {}) {
+      const h = { ...extra };
+      if (state.apiKey) h['X-API-Key'] = state.apiKey;
+      return h;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+
+    function renderMarkdownLite(text) {
+      let html = escapeHtml(text);
+      html = html.replace(/```([\w-]*)\n([\s\S]*?)```/g, (_, lang, code) => `<pre><code>${code}</code></pre>`);
+      html = html.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+      html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      html = html.replace(/\n/g, '<br/>');
+      return html;
+    }
+
+    function createAssistantCard() {
+      const wrap = document.createElement('div');
+      wrap.className = 'max-w-3xl mx-auto flex justify-start';
+      wrap.innerHTML = `
+        <div class="w-full bg-[#121926] border border-gray-800 rounded-2xl p-4 space-y-2.5 text-sm">
+          <details class="think-box hidden bg-amber-950/25 border border-amber-800/40 rounded-lg px-3 py-2 text-xs text-amber-200/90">
+            <summary class="cursor-pointer font-medium">💭 Reasoning</summary>
+            <div class="think-body mt-1.5 whitespace-pre-wrap font-mono text-[11px] opacity-90"></div>
+          </details>
+          <div class="tools-box space-y-1.5"></div>
+          <div class="answer-body prose-inline leading-relaxed text-gray-100"></div>
+          <div class="meta-line text-[11px] text-gray-500"></div>
+        </div>`;
+      $('chatLog').appendChild(wrap);
+      return {
+        thinkBox: wrap.querySelector('.think-box'),
+        thinkBody: wrap.querySelector('.think-body'),
+        toolsBox: wrap.querySelector('.tools-box'),
+        answerBody: wrap.querySelector('.answer-body'),
+        metaLine: wrap.querySelector('.meta-line'),
+      };
+    }
+
+    function appendUserBubble(text) {
+      const wrap = document.createElement('div');
+      wrap.className = 'max-w-3xl mx-auto flex justify-end';
+      wrap.innerHTML = `<div class="bg-cyan-700/30 border border-cyan-700/50 text-gray-100 rounded-2xl px-4 py-2.5 text-sm max-w-[85%] whitespace-pre-wrap">${escapeHtml(text)}</div>`;
+      $('chatLog').appendChild(wrap);
+    }
+
+    function scrollBottom() {
+      const el = $('chatLog');
+      el.scrollTop = el.scrollHeight;
+    }
+
+    async function refreshMeta() {
+      try {
+        const [pRes, mRes, sRes, tRes, mcpRes, hRes] = await Promise.all([
+          fetch('/v1/providers', { headers: headers() }),
+          fetch('/v1/models', { headers: headers() }),
+          fetch('/v1/sessions', { headers: headers() }),
+          fetch('/v1/tools', { headers: headers() }),
+          fetch('/v1/mcp/servers', { headers: headers() }),
+          fetch('/health/ready'),
+        ]);
+        if (pRes.ok) {
+          const pData = await pRes.json();
+          const curProv = $('providerSelect').value;
+          const opts = ['<option value="">auto</option>']
+            .concat(pData.providers.map((p) => `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}${p.is_custom ? ' ★' : ''}</option>`))
+            .concat(['<option value="custom">custom / llama.cpp</option>']);
+          $('providerSelect').innerHTML = opts.join('');
+          if (curProv) $('providerSelect').value = curProv;
+        }
+        if (mRes.ok) {
+          const mData = await mRes.json();
+          const curModel = $('modelSelect').value;
+          $('modelSelect').innerHTML = mData.models.map((m) => `<option value="${escapeHtml(m)}" ${m === mData.default ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('');
+          if (curModel && [...$('modelSelect').options].some((o) => o.value === curModel)) {
+            $('modelSelect').value = curModel;
+          }
+        }
+        if (sRes.ok) {
+          const sData = await sRes.json();
+          $('sessionList').innerHTML = sData.sessions.map((s) => `
+            <button onclick="loadSession('${escapeHtml(s.id)}')" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs truncate ${s.id === state.sessionId ? 'bg-cyan-950/60 text-cyan-200 border border-cyan-800/50' : 'hover:bg-gray-800/60 text-gray-300'}">
+              ${escapeHtml(s.title || s.id)}
+            </button>`).join('') || '<div class="px-2 text-xs text-gray-600">No sessions yet</div>';
+        }
+        if (tRes.ok) {
+          const tData = await tRes.json();
+          $('toolsList').innerHTML = tData.tools.map((t) => `<div class="flex items-center justify-between"><span class="truncate">${escapeHtml(t.name)}</span><span class="text-[10px] px-1.5 rounded bg-gray-800 text-gray-400">${escapeHtml(t.source)}</span></div>`).join('');
+        }
+        if (mcpRes.ok) {
+          const mcpData = await mcpRes.json();
+          $('mcpStatus').textContent = mcpData.servers.length ? `MCP: ${mcpData.servers.map((s) => s.name).join(', ')}` : 'MCP: 0 servers';
+        }
+        if (hRes.ok) {
+          $('healthBadge').textContent = 'ready';
+          $('healthBadge').className = 'px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800/60';
+        }
+      } catch (err) {
+        console.warn(err);
+      }
+    }
+
+    window.loadSession = async (id) => {
+      state.sessionId = id;
+      localStorage.setItem('chatbot_session', id);
+      $('sessionLabel').textContent = id;
+      $('chatLog').innerHTML = '';
+      const res = await fetch(`/v1/sessions/${encodeURIComponent(id)}/messages`, { headers: headers() });
+      if (res.ok) {
+        const data = await res.json();
+        for (const m of data.messages) {
+          if (m.role === 'user') appendUserBubble(m.content);
+          else if (m.role === 'assistant' && m.content) {
+            const c = createAssistantCard();
+            c.answerBody.innerHTML = renderMarkdownLite(m.content);
+          }
+        }
+      }
+      refreshMeta();
+      scrollBottom();
+    };
+
+    $('newChatBtn').addEventListener('click', () => {
+      state.sessionId = crypto.randomUUID().slice(0, 12);
+      localStorage.setItem('chatbot_session', state.sessionId);
+      $('sessionLabel').textContent = state.sessionId;
+      $('chatLog').innerHTML = '';
+      refreshMeta();
+    });
+
+    $('promptInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        $('chatForm').requestSubmit();
+      }
+    });
+
+    $('chatForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (state.streaming) return;
+      const text = $('promptInput').value.trim();
+      if (!text) return;
+
+      if ($('chatLog').children.length === 1 && $('chatLog').textContent.includes('Production GenAI Chatbot Ready')) {
+        $('chatLog').innerHTML = '';
+      }
+
+      $('promptInput').value = '';
+      appendUserBubble(text);
+      const card = createAssistantCard();
+      scrollBottom();
+
+      state.streaming = true;
+      $('sendBtn').disabled = true;
+      const t0 = performance.now();
+      let firstTokenMs = null;
+      let answerAccum = '';
+      let thinkAccum = '';
+
+      const selectedProv = $('providerSelect').value || null;
+      const isEphemeralCustom = selectedProv === 'custom' && $('customUrl').value.trim();
+      const bodyPayload = {
+        session_id: state.sessionId,
+        message: text,
+        provider: isEphemeralCustom ? null : selectedProv,
+        model: isEphemeralCustom ? ($('customModel').value.trim() || 'default') : ($('modelSelect').value || null),
+        base_url: isEphemeralCustom ? $('customUrl').value.trim() : null,
+        api_key: isEphemeralCustom ? ($('customApiKey').value.trim() || null) : null,
+        use_rag: $('ragToggle').checked,
+      };
+
+      try {
+        const resp = await fetch('/v1/chat/stream', {
+          method: 'POST',
+          headers: headers({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify(bodyPayload),
+        });
+        if (!resp.ok) {
+          card.answerBody.innerHTML = `<span class="text-rose-400">HTTP ${resp.status}: ${escapeHtml(await resp.text())}</span>`;
+          return;
+        }
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split('\n\n');
+          buffer = frames.pop() || '';
+
+          for (const frame of frames) {
+            if (!frame.trim() || frame.startsWith(':')) continue;
+            const dataLine = frame.split('\n').find((l) => l.startsWith('data: '));
+            if (!dataLine) continue;
+            const ev = JSON.parse(dataLine.slice(6));
+
+            if (ev.type === 'thinking_delta') {
+              if (firstTokenMs === null) firstTokenMs = Math.round(performance.now() - t0);
+              card.thinkBox.classList.remove('hidden');
+              thinkAccum += ev.content || '';
+              card.thinkBody.textContent = thinkAccum;
+            } else if (ev.type === 'text_delta') {
+              if (firstTokenMs === null) firstTokenMs = Math.round(performance.now() - t0);
+              answerAccum += ev.content || '';
+              card.answerBody.innerHTML = renderMarkdownLite(answerAccum);
+            } else if (ev.type === 'tool_call') {
+              const badge = document.createElement('div');
+              badge.className = 'text-xs px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-cyan-300 font-mono';
+              badge.textContent = `⚙ ${ev.tool_name}(${JSON.stringify(ev.tool_args || {})})`;
+              card.toolsBox.appendChild(badge);
+            } else if (ev.type === 'tool_result') {
+              const badge = document.createElement('div');
+              badge.className = `text-xs px-2.5 py-1 rounded border font-mono ${ev.is_error ? 'bg-rose-950/40 border-rose-800 text-rose-300' : 'bg-emerald-950/30 border-emerald-800/50 text-emerald-300'}`;
+              const preview = (ev.content || '').slice(0, 180);
+              badge.textContent = `${ev.is_error ? '✖' : '✔'} ${ev.tool_name}: ${preview}`;
+              card.toolsBox.appendChild(badge);
+            } else if (ev.type === 'error') {
+              card.answerBody.innerHTML = `<span class="text-rose-400">Error: ${escapeHtml(ev.content || 'Unknown error')}</span>`;
+            } else if (ev.type === 'done') {
+              const m = ev.meta || {};
+              const st = m.stage_timings || {};
+              const ttft = firstTokenMs !== null ? `${firstTokenMs}ms` : '--';
+              $('metricsPill').textContent = `TTFT ${ttft}`;
+              const stages = st.total_ms !== undefined
+                ? ` | stages(embed=${st.embed_ms}ms ret=${st.retrieve_ms}ms prompt=${st.prompt_build_ms}ms ttft=${st.llm_ttft_ms ?? '--'}ms llm=${st.llm_total_ms}ms tools=${st.tools_ms}ms)`
+                : '';
+              card.metaLine.textContent = `${m.provider || ''}:${m.model || ''} • intent=${m.intent || 'task'} • Total ${m.latency_ms || 0}ms • Tokens ${(m.prompt_tokens || 0) + (m.completion_tokens || 0)}${stages}`;
+            }
+            scrollBottom();
+          }
+        }
+      } catch (err) {
+        card.answerBody.innerHTML = `<span class="text-rose-400">Stream failed: ${escapeHtml(String(err))}</span>`;
+      } finally {
+        state.streaming = false;
+        $('sendBtn').disabled = false;
+        refreshMeta();
+      }
+    });
+
+    refreshMeta();
+  </script>
+</body>
+</html>
